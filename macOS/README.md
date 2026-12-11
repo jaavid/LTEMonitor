@@ -16,7 +16,7 @@ cd macOS
 swift test
 swift run
 ```
-The Actions workflow builds a universal app on macOS and creates a DMG on version tags. The first release is ad-hoc signed, not notarized. Gatekeeper may require explicit approval in Privacy & Security; do not bypass security for untrusted binaries.
+The Actions workflow targets Apple Silicon (arm64, including M2) only. Pull requests run tests without packaging; merges to master create the first prerelease and version tags create subsequent releases. The DMG is named LTEMonitor-<version>-arm64.dmg. The first release is ad-hoc signed, not notarized. Gatekeeper may require explicit approval in Privacy & Security; do not bypass security for untrusted binaries.
 
 ## Old PRs
 #1 merged credentials masking. #2, #3, #4 target the retired HTTP/Angular architecture, not the native app. Keep the legacy sources until the native path has passed real-device acceptance testing.

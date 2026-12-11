@@ -11,11 +11,15 @@ on:
       - 'macOS/**'
       - '.github/workflows/macos.yml'
   workflow_dispatch:
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   build:
     runs-on: macos-15
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -23,15 +27,17 @@ jobs:
       - name: Test
         working-directory: macOS
         run: swift test
-      - name: Build universal binary
+      - name: Build Apple Silicon binary
+        if: github.event_name != 'pull_request'
         working-directory: macOS
         run: |
-          swift build -c release --arch arm64 --arch x86_64
+          swift build -c release --arch arm64
           mkdir -p "$RUNNER_TEMP/LTEMonitor.app/Contents/MacOS"
-          BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/LTEMonitor"
+          BIN="$(swift build -c release --arch arm64 --show-bin-path)/LTEMonitor"
           cp "$BIN" "$RUNNER_TEMP/LTEMonitor.app/Contents/MacOS/LTEMonitor"
-          lipo -verify_arch arm64 x86_64 "$RUNNER_TEMP/LTEMonitor.app/Contents/MacOS/LTEMonitor"
+          lipo -verify_arch arm64 "$RUNNER_TEMP/LTEMonitor.app/Contents/MacOS/LTEMonitor"
       - name: Package
+        if: github.event_name != 'pull_request'
         env:
           REF_NAME: ${{ github.ref_name }}
           REF_TYPE: ${{ github.ref_type }}
@@ -63,15 +69,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/dmg"
           cp -R "$APP" "$RUNNER_TEMP/dmg/"
           ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
-          hdiutil create -volname LTEMonitor -srcfolder "$RUNNER_TEMP/dmg" -ov -format UDZO "LTEMonitor-$VERSION-universal.dmg"
-          shasum -a 256 "LTEMonitor-$VERSION-universal.dmg" > SHA256SUMS.txt
+          hdiutil create -volname LTEMonitor -srcfolder "$RUNNER_TEMP/dmg" -ov -format UDZO "LTEMonitor-$VERSION-arm64.dmg"
+          shasum -a 256 "LTEMonitor-$VERSION-arm64.dmg" > SHA256SUMS.txt
       - name: Publish release
-        if: github.ref == 'refs/heads/master' || (github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v'))
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || (github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            gh release create "$GITHUB_REF_NAME" LTEMonitor-*-universal.dmg SHA256SUMS.txt --verify-tag --generate-notes --prerelease
+            gh release create "$GITHUB_REF_NAME" LTEMonitor-*-arm64.dmg SHA256SUMS.txt --verify-tag --generate-notes --prerelease
           elif ! gh release view v0.1.0 >/dev/null 2>&1; then
-            gh release create v0.1.0 LTEMonitor-0.1.0-universal.dmg SHA256SUMS.txt --target "$GITHUB_SHA" --generate-notes --prerelease
+            gh release create v0.1.0 LTEMonitor-0.1.0-arm64.dmg SHA256SUMS.txt --target "$GITHUB_SHA" --generate-notes --prerelease
           fi
