@@ -98,34 +98,10 @@ import Charts
     @State private var hours = 1.0
     @State private var confirmReboot = false
     @State private var confirmDNS = false
-    var window: [Sample] {
-        let values = model.samples.filter { $0.date >= Date().addingTimeInterval(-hours * 3600) }
-        let step = max(1, (values.count + 7999) / 8000)
-        return stride(from:0,to:values.count,by:step).map { values[$0] }
-    }
     var body: some View {
         TabView {
-            ScrollView {
-                VStack(alignment:.leading,spacing:16) {
-                    HStack { Text("LTE Monitor").font(.largeTitle.bold()); Spacer(); Text(model.message).font(.callout).foregroundStyle(.secondary) }
-                    HStack {
-                        Button(model.running ? "Stop" : "Connect") { if model.running { model.stop() } else { model.start() } }.disabled(model.busy)
-                        Button("Refresh") { Task { await model.poll() } }.disabled(!model.running || model.busy)
-                        Spacer()
-                        Picker("Range",selection:$hours) { Text("15 min").tag(0.25); Text("1 hour").tag(1.0); Text("24 hours").tag(24.0); Text("7 days").tag(168.0) }.pickerStyle(.segmented).frame(maxWidth:330)
-                    }
-                    LazyVGrid(columns:[GridItem(.adaptive(minimum:145))],spacing:10) {
-                        metric("RSRP",model.signal["rsrp"]); metric("RSRQ",model.signal["rsrq"]); metric("SINR",model.signal["sinr"]); metric("RSSI",model.signal["rssi"])
-                        metric("Band",model.signal["band"]); metric("Cell ID",model.signal["cell_id"]); metric("PCI",model.signal["pci"]); metric("Connection",model.status["ConnectionStatus"] == "901" ? "Connected" : model.status["ConnectionStatus"])
-                    }
-                    chart("RSRP (dBm)",\.rsrp)
-                    chart("SINR (dB)",\.sinr)
-                    chart("Download (Mbps)",\.down)
-                    chart("Upload (Mbps)",\.up)
-                    chart("Router API response (ms)",\.latency)
-                    Text("Local API response time is not internet ping. Missing samples appear as gaps. History: 7 days, only while the app runs.").font(.caption).foregroundStyle(.secondary)
-                }.padding(20)
-            }.tabItem { Label("Overview",systemImage:"chart.xyaxis.line") }
+            DashboardView(model:model,hours:$hours)
+                .tabItem { Label("Overview",systemImage:"chart.xyaxis.line") }
             Form {
                 Section("Router connection") {
                     TextField("Router URL",text:$model.address).disabled(model.running || model.busy)
@@ -158,20 +134,8 @@ import Charts
             }
         }
     }
-    func metric(_ label:String,_ value:String?) -> some View {
-        VStack(alignment:.leading,spacing:5) { Text(label).font(.caption).foregroundStyle(.secondary); Text(value ?? "—").font(.title2.monospacedDigit()).lineLimit(1) }.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.quaternary,in:RoundedRectangle(cornerRadius:10))
-    }
-    func chart(_ label:String,_ path:KeyPath<Sample,Double?>) -> some View {
-        let points = window
-        return GroupBox(label) {
-            Chart {
-                ForEach(points) { sample in
-                    if let value = sample[keyPath:path] { PointMark(x:.value("Time",sample.date),y:.value(label,value)).symbolSize(7) }
-                }
-            }.frame(height:120).chartXScale(domain:Date().addingTimeInterval(-hours * 3600)...Date())
-        }
-    }
+
 }
 @main @MainActor struct LTEMonitorApp: App {
-    var body: some Scene { WindowGroup { MonitorView() }.defaultSize(width:900,height:750) }
+    var body: some Scene { WindowGroup { MonitorView() }.defaultSize(width:1000,height:690) }
 }
