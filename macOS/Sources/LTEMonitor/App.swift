@@ -23,9 +23,10 @@ import Charts
     private var failures = 0
     init() {
         let env = LocalStore.env()
-        address = env["ROUTER_URL"] ?? UserDefaults.standard.string(forKey:"routerURL") ?? "http://192.168.8.1"
-        user = env["ROUTER_USER"] ?? UserDefaults.standard.string(forKey:"routerUser") ?? "admin"
-        password = env["ROUTER_PASS"] ?? LocalStore.password(address:address,user:user)
+        let initialAddress = env["ROUTER_URL"] ?? UserDefaults.standard.string(forKey:"routerURL") ?? "http://192.168.8.1"
+        let initialUser = env["ROUTER_USER"] ?? UserDefaults.standard.string(forKey:"routerUser") ?? "admin"
+        address = initialAddress; user = initialUser
+        password = env["ROUTER_PASS"] ?? LocalStore.password(address:initialAddress,user:initialUser)
     }
     func start() {
         do {
@@ -91,7 +92,7 @@ import Charts
         running = false; self.router = nil; dnsLoaded = false; signal = [:]; status = [:]
     }
 }
-struct MonitorView: View {
+@MainActor struct MonitorView: View {
     @StateObject private var model = Monitor()
     @State private var hours = 1.0
     @State private var confirmReboot = false
@@ -166,6 +167,6 @@ struct MonitorView: View {
         }
     }
 }
-@main struct LTEMonitorApp: App {
+@main @MainActor struct LTEMonitorApp: App {
     var body: some Scene { WindowGroup { MonitorView() }.defaultSize(width:900,height:750) }
 }
