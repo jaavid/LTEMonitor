@@ -12,6 +12,10 @@ struct Sample: Codable, Identifiable {
     let down: Double?
     let up: Double?
     let latency: Double?
+    var routerAPI: Bool? = nil
+    var connection: String? = nil
+    var cellID: String? = nil
+    var band: String? = nil
     static func number(_ string: String?) -> Double? {
         guard let string, let range = string.range(of: "[-+]?[0-9]+(?:\\.[0-9]+)?", options: .regularExpression) else { return nil }
         return Double(string[range])

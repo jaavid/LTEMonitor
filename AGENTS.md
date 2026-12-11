@@ -1,0 +1,3 @@
+# LTEMonitor development
+
+Personal Apple Silicon macOS app. The Swift package in macOS/ is the active implementation. Keep the working native app, existing history and Keychain compatibility. No web server, Docker, extra runtime or CI matrix. Before coding use relevant local skills in `.agents/skills/`. These are independently written, scoped adaptations of general N5 engineering practices; no private organizational files are vendored. Keep changes small, test behavior, and document unverified hardware/visual behavior. Merge only with owner authorization and successful checks. Use macOS/VERSION for releases.

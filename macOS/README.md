@@ -8,7 +8,7 @@ Requires macOS 13 or later. Open the DMG from Releases, drag LTEMonitor to Appli
 ## Features
 Live modem signal, band/cell/PCI where exposed by firmware, traffic, local API response timing, seven-day local JSONL history, DHCP DNS editing with validation and read-back, confirmed reboot. DNS editing preserves the current DHCP and DNS mode; it is not WAN DNS or a DNS-mode switch. Reboot can disconnect clients. The application does not automatically retry writes.
 
-Supports legacy password_type=4 Huawei login. Newer SCRAM-only models and alternate APIs require further work. Missing telemetry is not fabricated. History is collected only while the app is running and retained for seven days. No internet latency/packet loss probe in this first iteration.
+Supports legacy password_type=4 Huawei login. Newer SCRAM-only models and alternate APIs require further work. Missing telemetry is not fabricated. History is collected only while the app is running and retained for seven days. Diagnostics adds on-demand IPv4 ICMP checks to the configured router and 1.1.1.1, a DNS query via dig, a transition timeline from newly collected metadata, and local CSV history export. RTT standard deviation is shown as a variability indicator. External probes are never periodic. Firmware-specific band writes are not supported.
 
 ## Build
 ```sh
