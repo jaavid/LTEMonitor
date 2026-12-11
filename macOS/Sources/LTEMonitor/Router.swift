@@ -4,7 +4,8 @@ import Darwin
 
 enum RouterError: LocalizedError {
     case message(String)
-    var errorDescription: String? { if case let .message(text) = self { return text }; return "Router error" }
+    case authentication(String)
+    var errorDescription: String? { switch self { case .message(let text), .authentication(let text): return text } }
 }
 struct RouterXML {
     var root: String
@@ -99,13 +100,13 @@ actor HuaweiRouter {
         return xml
     }
     private func login() async throws {
-        guard !password.isEmpty else { throw RouterError.message("Enter the router password") }
+        guard !password.isEmpty else { throw RouterError.authentication("Enter the router password") }
         loggedIn = false; cookie = ""; token = ""
         let sessionInfo = try await request("api/webserver/SesTokInfo")
         guard let t = sessionInfo.fields["TokInfo"], !t.isEmpty, let c = sessionInfo.fields["SesInfo"], !c.isEmpty else { throw RouterError.message("Unsupported session API") }
         token = t; cookie = c
         let reply = try await request("api/user/login", body: ["Username":user,"Password":RouterCodec.password(user:user,password:password,token:t),"password_type":"4"])
-        guard reply.root == "response", reply.value == "OK" else { throw RouterError.message("Login rejected (code " + (reply.fields["code"] ?? "unknown") + "). Check credentials and firmware authentication support.") }
+        guard reply.root == "response", reply.value == "OK" else { throw RouterError.authentication("Login rejected (code " + (reply.fields["code"] ?? "unknown") + "). Check credentials and firmware authentication support.") }
         loggedIn = true
     }
     func get(_ path: String) async throws -> [String: String] {

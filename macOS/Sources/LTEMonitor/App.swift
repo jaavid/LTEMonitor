@@ -21,6 +21,7 @@ import Charts
     private var activeAddress = ""
     private var lastPrune = Date.distantPast
     private var failures = 0
+    var nextInterval: Double { failures == 0 ? interval : min(60, interval * Double(min(failures + 1, 6))) }
     init() {
         let env = LocalStore.env()
         let initialAddress = env["ROUTER_URL"] ?? UserDefaults.standard.string(forKey:"routerURL") ?? "http://192.168.8.1"
@@ -57,7 +58,7 @@ import Charts
             message = "Unavailable: " + error.localizedDescription
             let point = Sample(date:Date(),rsrp:nil,rsrq:nil,rssi:nil,sinr:nil,down:nil,up:nil,latency:nil)
             do { try store(point) } catch { message += " · History write failed" }
-            if failures >= 3 { running = false; self.router = nil; message += " · Monitoring paused; reconnect manually" }
+            if let routerError = error as? RouterError, case .authentication = routerError { running = false; self.router = nil; message += " · Monitoring paused; check credentials" }
         }
     }
     private func store(_ point: Sample) throws {
@@ -74,7 +75,7 @@ import Charts
             let values = try await router.dns()
             primary = values["PrimaryDns"] ?? ""; secondary = values["SecondaryDns"] ?? ""
             dnsMode = values["DnsStatus"] ?? "Unknown"
-            _ = try RouterCodec.dnsPayload(existing:values,primary:primary,secondary:secondary)
+            _ = try RouterCodec.dnsPayload(existing:values,primary:"1.1.1.1",secondary:"1.0.0.1")
             dnsLoaded = true; message = "DHCP DNS settings loaded"
         } catch { dnsLoaded = false; message = error.localizedDescription }
     }
@@ -97,7 +98,11 @@ import Charts
     @State private var hours = 1.0
     @State private var confirmReboot = false
     @State private var confirmDNS = false
-    var window: [Sample] { Array(model.samples.filter { $0.date >= Date().addingTimeInterval(-hours * 3600) }.suffix(8000)) }
+    var window: [Sample] {
+        let values = model.samples.filter { $0.date >= Date().addingTimeInterval(-hours * 3600) }
+        let step = max(1, (values.count + 7999) / 8000)
+        return stride(from:0,to:values.count,by:step).map { values[$0] }
+    }
     var body: some View {
         TabView {
             ScrollView {
@@ -149,7 +154,7 @@ import Charts
             if !model.password.isEmpty && !model.running { model.start() }
             while !Task.isCancelled {
                 if model.running { await model.poll() }
-                try? await Task.sleep(nanoseconds:UInt64((model.running ? model.interval : 1) * 1_000_000_000))
+                try? await Task.sleep(nanoseconds:UInt64((model.running ? model.nextInterval : 1) * 1_000_000_000))
             }
         }
     }
