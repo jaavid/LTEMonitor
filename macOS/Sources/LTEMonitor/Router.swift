@@ -48,7 +48,14 @@ enum RouterCodec {
         value.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "'", with: "&apos;")
     }
     static func xml(_ fields: [String: String]) -> Data {
-        Data(("<?xml version=\"1.0\" encoding=\"UTF-8\"?><request>" + fields.keys.sorted().map { "<" + $0 + ">" + escape(fields[$0]!) + "</" + $0 + ">" }.joined() + "</request>").utf8)
+        var document = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><request>"
+        for key in fields.keys.sorted() {
+            guard let value = fields[key] else { continue }
+            let escaped = escape(value)
+            document += "<\(key)>\(escaped)</\(key)>"
+        }
+        document += "</request>"
+        return Data(document.utf8)
     }
     static func ipv4(_ value: String) -> Bool {
         var addr = in_addr()
