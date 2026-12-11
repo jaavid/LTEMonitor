@@ -42,9 +42,8 @@ enum NetworkProbe {
         let process = Process()
         process.executableURL = URL(fileURLWithPath:executable)
         process.arguments = arguments
-        var environment = ProcessInfo.processInfo.environment
-        environment["LC_ALL"] = "C"
-        process.environment = environment
+        // Do not pass .env or process credentials to diagnostic subprocesses.
+        process.environment = ["PATH":"/usr/bin:/bin:/usr/sbin:/sbin","LC_ALL":"C"]
         let output = Pipe()
         process.standardOutput = output
         process.standardError = output
@@ -62,7 +61,7 @@ enum NetworkProbe {
         return ProbeParser.ping(text)
     }
     static func dns() -> DNSResult? {
-        guard let text = run("/usr/bin/dig",["example.com.","A","+time=2","+tries=1","+noall","+comments","+answer","+stats"]) else { return nil }
+        guard let text = run("/usr/bin/dig",["-r","example.com.","A","+time=2","+tries=1","+noall","+comments","+answer","+stats"]) else { return nil }
         return ProbeParser.dns(text)
     }
 }
