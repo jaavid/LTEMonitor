@@ -35,7 +35,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/LTEMonitor.app/Contents/MacOS"
           BIN="$(swift build -c release --arch arm64 --show-bin-path)/LTEMonitor"
           cp "$BIN" "$RUNNER_TEMP/LTEMonitor.app/Contents/MacOS/LTEMonitor"
-          lipo -verify_arch arm64 "$RUNNER_TEMP/LTEMonitor.app/Contents/MacOS/LTEMonitor"
+          test "$(lipo -archs "$RUNNER_TEMP/LTEMonitor.app/Contents/MacOS/LTEMonitor")" = arm64
       - name: Package
         if: github.event_name != 'pull_request'
         env:
