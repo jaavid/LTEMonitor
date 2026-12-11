@@ -18,6 +18,7 @@ import Charts
     @Published var interval = 10.0
     @Published var remember = true
     private var router: HuaweiRouter?
+    private var boundNetwork: LinkIdentity?
     private var activeAddress = ""
     private var lastPrune = Date.distantPast
     private var failures = 0
@@ -31,7 +32,10 @@ import Charts
     }
     func start() {
         do {
-            router = try HuaweiRouter(address: address, user: user, password: password)
+            let network = LinkIdentity.current()
+            guard network.interface != nil else { throw RouterError.message("No active network. Connect to your modem network first.") }
+            router = try HuaweiRouter(address: address, user: user, password: password, network:network)
+            boundNetwork = network
             if remember && !password.isEmpty { try LocalStore.savePassword(password,address:address,user:user) }
             UserDefaults.standard.set(address,forKey:"routerURL"); UserDefaults.standard.set(user,forKey:"routerUser")
             activeAddress = address; samples = LocalStore.load(address)
@@ -39,9 +43,25 @@ import Charts
             message = "Connecting…"; running = true
         } catch { message = error.localizedDescription }
     }
-    func stop() { running = false; router = nil; dnsLoaded = false; message = "Stopped" }
+    func stop() {
+        let previous = router
+        running = false; router = nil; boundNetwork = nil; dnsLoaded = false
+        signal = [:]; status = [:]; message = "Stopped"
+        if let previous { Task { await previous.invalidate() } }
+    }
+    func networkChanged() {
+        guard running else { return }
+        stop()
+        message = "Network changed. Connect to the modem again manually."
+    }
+    private func checkNetwork() -> Bool {
+        guard running, let boundNetwork, boundNetwork == LinkIdentity.current() else {
+            networkChanged(); return false
+        }
+        return true
+    }
     func poll() async {
-        guard running, !busy, let router else { return }
+        guard running, !busy, checkNetwork(), let router else { return }
         busy = true; defer { busy = false }
         do {
             let begin = Date()
@@ -49,11 +69,13 @@ import Charts
             let latency = Date().timeIntervalSince(begin) * 1000
             let sig = try? await router.get("api/device/signal")
             let traffic = try? await router.get("api/monitoring/traffic-statistics")
+            guard running, self.router === router, checkNetwork() else { return }
             status = current; signal = sig ?? [:]
             let point = Sample(date:Date(),rsrp:Sample.number(sig?["rsrp"]),rsrq:Sample.number(sig?["rsrq"]),rssi:Sample.number(sig?["rssi"]),sinr:Sample.number(sig?["sinr"]),down:Sample.number(traffic?["CurrentDownloadRate"]).map{$0 * 8 / 1_000_000},up:Sample.number(traffic?["CurrentUploadRate"]).map{$0 * 8 / 1_000_000},latency:latency,routerAPI:true,connection:current["ConnectionStatus"],cellID:sig?["cell_id"],band:sig?["band"])
             failures = 0; message = sig == nil || traffic == nil ? "Connected · Some metrics unavailable" : "Connected"
             record(point,persist:persistHistory)
         } catch {
+            guard running, self.router === router, checkNetwork() else { return }
             failures += 1; signal = [:]; status = [:]; dnsLoaded = false
             message = "Unavailable: " + error.localizedDescription
             let point = Sample(date:Date(),rsrp:nil,rsrq:nil,rssi:nil,sinr:nil,down:nil,up:nil,latency:nil,routerAPI:false)
@@ -72,10 +94,11 @@ import Charts
         } else { try LocalStore.append(point,address:activeAddress) }
     }
     func readDNS() async {
-        guard let router, !busy else { return }
+        guard !busy, checkNetwork(), let router else { return }
         busy = true; defer { busy = false }
         do {
             let values = try await router.dns()
+            guard running, self.router === router, checkNetwork() else { return }
             primary = values["PrimaryDns"] ?? ""; secondary = values["SecondaryDns"] ?? ""
             dnsMode = values["DnsStatus"] ?? "Unknown"
             _ = try RouterCodec.dnsPayload(existing:values,primary:"1.1.1.1",secondary:"1.0.0.1")
@@ -83,32 +106,35 @@ import Charts
         } catch { dnsLoaded = false; message = error.localizedDescription }
     }
     func saveDNS() async {
-        guard let router, !busy, dnsLoaded else { return }
+        guard !busy, dnsLoaded, checkNetwork(), let router else { return }
         busy = true; defer { busy = false }
-        do { try await router.setDNS(primary:primary,secondary:secondary); message = "DHCP DNS saved and verified" }
+        do { try await router.setDNS(primary:primary,secondary:secondary); guard running, self.router === router else { return }; message = "DHCP DNS saved and verified" }
         catch { message = "DNS not verified: " + error.localizedDescription; dnsLoaded = false }
     }
     func reboot() async {
-        guard let router, !busy else { return }
+        guard !busy, checkNetwork(), let router else { return }
         busy = true; defer { busy = false }
         do { try await router.reboot(); message = "Reboot accepted. Reconnect after the router returns." }
         catch { message = "Reboot result unknown or rejected: " + error.localizedDescription }
-        running = false; self.router = nil; dnsLoaded = false; signal = [:]; status = [:]
+        if self.router === router { let result = message; stop(); message = result }
     }
 }
 @MainActor struct MonitorView: View {
     @StateObject private var model = Monitor()
+    @StateObject private var link = LinkMonitor()
     @State private var hours = 1.0
     @State private var confirmReboot = false
     @State private var confirmDNS = false
     var body: some View {
         TabView {
+            LinkOverview(model:link).tabItem { Label("Network",systemImage:"network") }
             DashboardView(model:model,hours:$hours)
-                .tabItem { Label("Overview",systemImage:"chart.xyaxis.line") }
+                .tabItem { Label("Modem",systemImage:"antenna.radiowaves.left.and.right") }
             DiagnosticsView(model:model)
                 .tabItem { Label("Diagnostics",systemImage:"waveform.path.ecg") }
             Form {
                 Section("Router connection") {
+                    Text("Connect manually only on your trusted modem network. Network changes end the modem session.").font(.caption).foregroundStyle(.secondary)
                     TextField("Router URL",text:$model.address).disabled(model.running || model.busy)
                     TextField("Username",text:$model.user).disabled(model.running || model.busy)
                     SecureField("Password",text:$model.password).disabled(model.running || model.busy)
@@ -132,7 +158,15 @@ import Charts
         .alert("Restart modem?",isPresented:$confirmReboot) { Button("Restart",role:.destructive) { Task { await model.reboot() } }; Button("Cancel",role:.cancel) {} } message: { Text("Your internet connection will be interrupted temporarily.") }
         .alert("Change DHCP DNS?",isPresented:$confirmDNS) { Button("Apply") { Task { await model.saveDNS() } }; Button("Cancel",role:.cancel) {} } message: { Text("The app preserves the DHCP range and existing DNS mode. Other devices may be affected.") }
         .task {
-            if !model.password.isEmpty && !model.running { model.start() }
+            link.start { model.networkChanged() }
+            defer { link.stop(); model.stop() }
+            var nextSample = Date.distantPast
+            while !Task.isCancelled {
+                if Date() >= nextSample { link.tick(); nextSample = Date().addingTimeInterval(10) }
+                try? await Task.sleep(nanoseconds:1_000_000_000)
+            }
+        }
+        .task {
             while !Task.isCancelled {
                 if model.running { await model.poll() }
                 try? await Task.sleep(nanoseconds:UInt64((model.running ? model.nextInterval : 1) * 1_000_000_000))
@@ -142,5 +176,5 @@ import Charts
 
 }
 @main @MainActor struct LTEMonitorApp: App {
-    var body: some Scene { WindowGroup { MonitorView() }.defaultSize(width:1000,height:690) }
+    var body: some Scene { Window("LinkWatch",id:"main") { MonitorView() }.defaultSize(width:1000,height:690) }
 }

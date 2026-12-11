@@ -81,16 +81,23 @@ actor HuaweiRouter {
     private var cookie = ""
     private var loggedIn = false
     private let session: URLSession
-    init(address: String, user: String, password: String) throws {
+    private let network: LinkIdentity?
+    private var invalidated = false
+    init(address: String, user: String, password: String, network: LinkIdentity? = nil) throws {
         guard let url = URL(string: address), let scheme = url.scheme, ["http","https"].contains(scheme), url.host != nil, url.user == nil, url.password == nil, url.query == nil, url.fragment == nil, ["","/"].contains(url.path) else { throw RouterError.message("Enter the router base URL, e.g. http://192.168.8.1") }
-        self.base = url; self.user = user; self.password = password
+        self.base = url; self.user = user; self.password = password; self.network = network
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false; config.httpCookieStorage = nil
         config.timeoutIntervalForRequest = 5; config.timeoutIntervalForResource = 10
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         self.session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
     }
+    func invalidate() {
+        invalidated = true; loggedIn = false; cookie = ""; token = ""
+        session.invalidateAndCancel()
+    }
     private func request(_ path: String, body: [String: String]? = nil) async throws -> RouterXML {
+        guard !invalidated, network == nil || network == LinkIdentity.current() else { throw RouterError.message("Network changed; reconnect manually") }
         var req = URLRequest(url: base.appendingPathComponent(path))
         req.httpMethod = body == nil ? "GET" : "POST"
         req.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")

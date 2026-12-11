@@ -94,6 +94,9 @@ struct DiagnosticReport {
         let host = URL(string:routerURL)?.host
         return DiagnosticReport(date:Date(),routerHost:host,router:host.flatMap { NetworkProbe.resolveIPv4($0) }.flatMap { NetworkProbe.ping($0) },internet:NetworkProbe.ping("1.1.1.1"),dns:NetworkProbe.dns())
     }
+    static func collect(gateway: String?) -> DiagnosticReport {
+        DiagnosticReport(date:Date(),routerHost:gateway,router:gateway.flatMap { NetworkProbe.ping($0) },internet:NetworkProbe.ping("1.1.1.1"),dns:NetworkProbe.dns())
+    }
     var assessment: String {
         if let router, router.received == 0 {
             return "The router did not answer ICMP. Check local connectivity; some routers block ping."

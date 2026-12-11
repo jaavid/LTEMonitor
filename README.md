@@ -1,3 +1,15 @@
+# LinkWatch
+
+Native Apple Silicon macOS network monitoring, diagnostics and optional Huawei modem management. Formerly LTEMonitor.
+
+![LinkWatch logo](macOS/Brand/Logo.png)
+
+[Releases](https://github.com/jaavid/LTEMonitor/releases) · [Native app documentation](macOS/README.md)
+
+The original C++/Angular implementation is retained below for historical reference; it is not part of the native build.
+
+---
+
 # LTEMonitor
 ## Multiplatform LTE Router status monitor
 ## An example of C++ & Angular Desktop Application
