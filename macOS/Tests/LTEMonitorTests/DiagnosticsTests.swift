@@ -16,6 +16,34 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertEqual(ProbeParser.dns("status: NXDOMAIN\nANSWER: 0\nQuery time: 5 msec")?.resolved,false)
         XCTAssertNil(ProbeParser.dns("connection timed out"))
     }
+    func testRouterHostnameResolution() {
+        let response = "name: router.local\nipv6_address: fe80::1\nip_address: 192.168.8.1\n"
+        XCTAssertEqual(NetworkProbe.resolveIPv4("router.local",lookup:{ host in
+            XCTAssertEqual(host,"router.local")
+            return response
+        }),"192.168.8.1")
+        XCTAssertEqual(NetworkProbe.resolveIPv4("192.168.8.1",lookup:{ _ in
+            XCTFail("Literal addresses must not trigger DNS")
+            return nil
+        }),"192.168.8.1")
+        XCTAssertNil(NetworkProbe.resolveIPv4("-bad",lookup:{ _ in
+            XCTFail("Invalid hosts must not trigger a subprocess")
+            return response
+        }))
+        XCTAssertNil(NetworkProbe.resolveIPv4("router.local",lookup:{ _ in "ipv6_address: fe80::1" }))
+        XCTAssertNil(NetworkProbe.resolveIPv4("router.local",lookup:{ _ in nil }))
+    }
+    @MainActor func testFailedHistoryWriteKeepsSuccessfulSample() {
+        let monitor = Monitor()
+        monitor.message = "Connected"
+        let sample = Sample(date:Date(),rsrp:-90,rsrq:nil,rssi:nil,sinr:nil,down:nil,up:nil,latency:5,routerAPI:true)
+        monitor.record(sample,persist:{ _ in throw CocoaError(.fileWriteNoPermission) })
+        XCTAssertEqual(monitor.samples.count,1)
+        XCTAssertEqual(monitor.samples.first?.routerAPI,true)
+        XCTAssertTrue(NetworkHistory.events(monitor.samples).isEmpty)
+        XCTAssertTrue(monitor.message.contains("History write failed"))
+        XCTAssertTrue(monitor.message.hasPrefix("Connected"))
+    }
     func testHistoryCompatibilityTransitionsAndCSV() throws {
         let legacy = Data(#"{"id":"48C1C51D-FA7A-43DA-9A13-CB92309E1F7D","date":0,"rsrp":-90}"#.utf8)
         XCTAssertNil(try JSONDecoder().decode(Sample.self,from:legacy).routerAPI)

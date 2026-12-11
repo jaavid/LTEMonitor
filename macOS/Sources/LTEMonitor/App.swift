@@ -51,18 +51,21 @@ import Charts
             let traffic = try? await router.get("api/monitoring/traffic-statistics")
             status = current; signal = sig ?? [:]
             let point = Sample(date:Date(),rsrp:Sample.number(sig?["rsrp"]),rsrq:Sample.number(sig?["rsrq"]),rssi:Sample.number(sig?["rssi"]),sinr:Sample.number(sig?["sinr"]),down:Sample.number(traffic?["CurrentDownloadRate"]).map{$0 * 8 / 1_000_000},up:Sample.number(traffic?["CurrentUploadRate"]).map{$0 * 8 / 1_000_000},latency:latency,routerAPI:true,connection:current["ConnectionStatus"],cellID:sig?["cell_id"],band:sig?["band"])
-            try store(point)
             failures = 0; message = sig == nil || traffic == nil ? "Connected · Some metrics unavailable" : "Connected"
+            record(point,persist:persistHistory)
         } catch {
             failures += 1; signal = [:]; status = [:]; dnsLoaded = false
             message = "Unavailable: " + error.localizedDescription
             let point = Sample(date:Date(),rsrp:nil,rsrq:nil,rssi:nil,sinr:nil,down:nil,up:nil,latency:nil,routerAPI:false)
-            do { try store(point) } catch { message += " · History write failed" }
+            record(point,persist:persistHistory)
             if let routerError = error as? RouterError, case .authentication = routerError { running = false; self.router = nil; message += " · Monitoring paused; check credentials" }
         }
     }
-    private func store(_ point: Sample) throws {
+    func record(_ point: Sample, persist: (Sample) throws -> Void) {
         samples.append(point)
+        do { try persist(point) } catch { message += " · History write failed" }
+    }
+    private func persistHistory(_ point: Sample) throws {
         if Date().timeIntervalSince(lastPrune) > 3600 {
             samples = samples.filter { $0.date > Date().addingTimeInterval(-7*86400) }
             try LocalStore.prune(activeAddress,samples:samples); lastPrune = Date()

@@ -29,6 +29,15 @@ enum ProbeParser {
         let timing = captures(#"min/avg/max/(?:stddev|mdev) = ([\d.]+)/([\d.]+)/([\d.]+)/([\d.]+) ms"#,text)
         return PingResult(sent:sent,received:received,loss:loss,average:timing.flatMap { Double($0[1]) },deviation:timing.flatMap { Double($0[3]) })
     }
+    static func resolvedIPv4(_ text: String) -> String? {
+        for line in text.components(separatedBy:.newlines) {
+            let parts = line.split(separator:":",maxSplits:1)
+            guard parts.count == 2, parts[0].trimmingCharacters(in:.whitespaces) == "ip_address" else { continue }
+            let candidate = parts[1].trimmingCharacters(in:.whitespaces)
+            if RouterCodec.ipv4(candidate) { return candidate }
+        }
+        return nil
+    }
     static func dns(_ text: String) -> DNSResult? {
         guard let header = captures(#"status: ([A-Z]+)"#,text),
               let count = captures(#"ANSWER: (\d+)"#,text), let answers = Int(count[0]) else { return nil }
@@ -38,7 +47,7 @@ enum ProbeParser {
 }
 enum NetworkProbe {
     // No shell, no user-supplied flags. Keep the probes bounded and run only on request.
-    private static func run(_ executable: String, _ arguments: [String]) -> String? {
+    private static func run(_ executable: String, _ arguments: [String], timeout: TimeInterval = 8) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath:executable)
         process.arguments = arguments
@@ -50,10 +59,20 @@ enum NetworkProbe {
         process.standardInput = FileHandle.nullDevice
         do {
             try process.run()
+            let watchdog = DispatchWorkItem { if process.isRunning { process.terminate() } }
+            DispatchQueue.global(qos:.utility).asyncAfter(deadline:.now()+timeout,execute:watchdog)
+            defer { watchdog.cancel() }
             let data = output.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
             return String(data:data,encoding:.utf8)
         } catch { return nil }
+    }
+    static func resolveIPv4(_ host: String, lookup: (String) -> String? = { name in
+        run("/usr/bin/dscacheutil",["-q","host","-a","name",name],timeout:3)
+    }) -> String? {
+        if RouterCodec.ipv4(host) { return host }
+        guard host.range(of:#"^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$"#,options:.regularExpression) != nil else { return nil }
+        return lookup(host).flatMap { ProbeParser.resolvedIPv4($0) }
     }
     static func ping(_ address: String) -> PingResult? {
         guard RouterCodec.ipv4(address) else { return nil }
@@ -73,7 +92,7 @@ struct DiagnosticReport {
     let dns: DNSResult?
     static func collect(routerURL: String) -> DiagnosticReport {
         let host = URL(string:routerURL)?.host
-        return DiagnosticReport(date:Date(),routerHost:host,router:host.flatMap { NetworkProbe.ping($0) },internet:NetworkProbe.ping("1.1.1.1"),dns:NetworkProbe.dns())
+        return DiagnosticReport(date:Date(),routerHost:host,router:host.flatMap { NetworkProbe.resolveIPv4($0) }.flatMap { NetworkProbe.ping($0) },internet:NetworkProbe.ping("1.1.1.1"),dns:NetworkProbe.dns())
     }
     var assessment: String {
         if let router, router.received == 0 {
