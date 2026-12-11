@@ -1,7 +1,7 @@
 import SwiftUI
 import Charts
 
-private struct MetricSeries: Identifiable {
+struct MetricSeries: Identifiable {
     let name: String
     let color: Color
     let key: KeyPath<Sample,Double?>
@@ -21,7 +21,7 @@ private struct MetricSeries: Identifiable {
             VStack(alignment:.leading,spacing:14) {
                 HStack(alignment:.center) {
                     VStack(alignment:.leading,spacing:3) {
-                        Text("LTE Monitor").font(.title2.bold())
+                        Text("Huawei modem").font(.title2.bold())
                         Label(model.message,systemImage:model.running ? "antenna.radiowaves.left.and.right" : "pause.circle")
                             .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
@@ -74,7 +74,7 @@ private struct MetricSeries: Identifiable {
     }
 }
 
-private struct ChartCard: View {
+struct ChartCard: View {
     let title: String
     let unit: String
     let series: [MetricSeries]

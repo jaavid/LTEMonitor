@@ -13,12 +13,12 @@ import UniformTypeIdentifiers
             VStack(alignment:.leading,spacing:14) {
                 HStack {
                     VStack(alignment:.leading,spacing:3) {
-                        Text("Diagnostics").font(.title2.bold())
+                        Text("Modem diagnostics").font(.title2.bold())
                         Text("Check the local link, public IP and DNS independently.").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if testing { ProgressView().controlSize(.small) }
-                    Button("Run checks") { runChecks() }.disabled(testing)
+                    Button("Run checks") { runChecks() }.disabled(testing || !model.running)
                     Button("Export CSV…") { export() }.disabled(model.samples.isEmpty)
                 }
                 Text("Checks are on demand: 3 ICMP packets per IPv4 target and one DNS query for example.com via dig. No speed test or continuous external traffic.")
@@ -97,7 +97,7 @@ import UniformTypeIdentifiers
     private func export() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
-        panel.nameFieldStringValue = "LTEMonitor-history.csv"
+        panel.nameFieldStringValue = "LinkWatch-modem-history.csv"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try NetworkHistory.csv(model.samples).write(to:url,atomically:true,encoding:.utf8)
