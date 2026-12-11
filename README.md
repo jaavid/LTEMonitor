@@ -2,7 +2,7 @@
 
 Native Apple Silicon macOS network monitoring, diagnostics and optional Huawei modem management. Formerly LTEMonitor.
 
-![LinkWatch icon](macOS/Brand/AppIcon.png)
+![LinkWatch logo](macOS/Brand/Logo.png)
 
 [Releases](https://github.com/jaavid/LTEMonitor/releases) · [Native app documentation](macOS/README.md)
 

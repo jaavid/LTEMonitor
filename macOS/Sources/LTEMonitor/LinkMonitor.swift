@@ -127,7 +127,9 @@ enum LinkHistory {
     @Published private(set) var available = false
     @Published private(set) var checking = false
     @Published private(set) var historyWarning = false
-    @Published var automaticChecks = false
+    @Published var automaticChecks = UserDefaults.standard.bool(forKey:"linkwatchAutomaticChecks") {
+        didSet { UserDefaults.standard.set(automaticChecks,forKey:"linkwatchAutomaticChecks") }
+    }
     private var pathMonitor: NWPathMonitor?
     private var previous: (identity:LinkIdentity,counters:InterfaceCounters,date:Date)?
     private var lastPrune = Date.distantPast
@@ -197,7 +199,7 @@ enum LinkHistory {
         lastProbe = Date()
         let report = await Task.detached(priority:.utility) { DiagnosticReport.collect(gateway:current.gateway) }.value
         guard generation == epoch, identity == current, LinkIdentity.current() == current, available else { return }
-        var record = LinkRecord(date:report.date,identity:current,transport:kind,available:true)
+        var record = LinkRecord(date:Date(),identity:current,transport:kind,available:true)
         record.isProbe = true
         record.gatewayRTT = report.router?.average; record.gatewayLoss = report.router?.loss
         record.internetRTT = report.internet?.average; record.internetLoss = report.internet?.loss
