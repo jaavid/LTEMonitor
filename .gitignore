@@ -9,3 +9,8 @@ AngularResources.h
 Debug/
 Release/
 Version.h
+
+# Local router credentials
+.env
+.env.*
+!.env.example
